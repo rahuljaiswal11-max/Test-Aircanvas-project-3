@@ -1,0 +1,11 @@
+
+.venv/
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
+dataset/
+backup/
+src_backup/
+*.log
+models/signbridge_*_experiment.pkl
+models/signbridge_model_new_experiment.pkl
