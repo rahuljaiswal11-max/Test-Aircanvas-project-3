@@ -1,0 +1,1031 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SignBridge AI - Air Writing V4.2</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.4/dist/tesseract.min.js" crossorigin="anonymous"></script>
+
+<style>
+:root{--bg:#091321;--panel:#122238;--border:#2c425b;--teal:#43dfca;--muted:#91a6bc;--text:#f4f8ff}
+*{box-sizing:border-box}
+body{margin:0;padding:10px;background:var(--bg);color:var(--text);font-family:Arial,sans-serif}
+button,input,textarea{font:inherit}
+.app{max-width:1700px;margin:auto}
+.header,.toolbar,.card{border:1px solid var(--border);border-radius:12px;background:var(--panel)}
+.header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:15px;margin-bottom:10px;background:linear-gradient(115deg,#172d46,#103640)}
+.brand{font-size:21px;font-weight:800}
+.brand span{color:var(--teal)}
+.subtitle{font-size:9px;letter-spacing:1.5px;color:#a4b8cb;margin-top:5px}
+.header-right,.toolbar,.tracking-bar,.action-row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.status{display:flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--border);border-radius:25px;font-size:10px;color:#c4d3e1}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#899}
+.status-dot.active{background:#46e2a7;box-shadow:0 0 10px #46e2a7}
+.btn{padding:9px 12px;border:1px solid #38516c;border-radius:8px;background:#192c43;color:white;font-size:10px;font-weight:700;cursor:pointer}
+.btn:hover{border-color:var(--teal);background:#20445a}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:#176b70;border-color:#328c85}
+.btn.danger{background:#472c3a;border-color:#75495c}
+.btn.active{background:#17665f;border-color:var(--teal)}
+.toolbar{padding:10px 12px;margin-bottom:10px}
+.camera-note{color:#91a6bc;font-size:10px}
+.stage{position:relative;width:100%;aspect-ratio:16/9;min-height:300px;max-height:760px;overflow:hidden;border:1px solid #354c66;border-radius:12px;background:#030b16}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#video{object-fit:fill;transform:scaleX(-1);z-index:1}
+#inkCanvas{transform:scaleX(-1);z-index:2}
+#skeletonCanvas{transform:scaleX(-1);z-index:3}
+#cursorCanvas{transform:scaleX(-1);z-index:4}
+.stage.whiteboard{background:#fff}
+.stage.whiteboard #video,.stage.whiteboard #skeletonCanvas,.stage.whiteboard #cursorCanvas{display:none}
+.stage.full-canvas{position:fixed;inset:0;width:100vw;height:100vh;max-height:none;min-height:100vh;aspect-ratio:auto;border-radius:0;z-index:9990;margin:0}
+.air-dock{position:absolute;z-index:9;left:12px;top:50%;transform:translateY(-50%);width:132px;max-height:calc(100% - 24px);overflow-y:auto;padding:9px;display:flex;flex-direction:column;gap:6px;border:1px solid #43dfca88;border-radius:11px;background:#091321ed;box-shadow:0 8px 28px #0008;scrollbar-width:thin}
+.dock-title{text-align:center;color:var(--teal);font-size:9px;font-weight:800;letter-spacing:1px;padding:4px}
+.dock-section{color:#a8bed0;font-size:9px;font-weight:bold;letter-spacing:.6px;padding:4px 2px 0}
+.dock-separator{height:1px;background:#ffffff25;margin:3px 0}
+.air-dock .btn{width:100%;min-height:32px;padding:8px 5px;font-size:10px}
+.air-dock .dock-color{text-align:left;padding-left:13px}
+.dock-color.selected{outline:1px solid #43dfca;outline-offset:1px}
+.dock-slider{width:100%;accent-color:var(--teal);cursor:pointer}
+.dock-brush-value{color:white;text-align:center;font-size:10px}
+.dock-check{display:flex;gap:6px;align-items:center;color:#bdcbd9;font-size:10px;padding:4px}
+.dock-check input{accent-color:var(--teal)}
+.full-canvas-exit{display:none;position:absolute;z-index:12;top:14px;right:14px;padding:10px 14px;border:1px solid #43dfca;border-radius:8px;background:#091321ed;color:white;font-size:12px;font-weight:bold;cursor:pointer}
+.stage.full-canvas .full-canvas-exit{display:block}
+.air-cursor{position:fixed;left:0;top:0;width:30px;height:30px;z-index:10010;border:2px solid #43dfca;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;display:none;box-shadow:0 0 0 5px #43dfca22,0 0 18px #43dfca88}
+.air-cursor:before{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:#fff;left:50%;top:50%;transform:translate(-50%,-50%)}
+.air-cursor:after{content:"AIR CURSOR";position:absolute;left:20px;top:-5px;white-space:nowrap;color:#fff;background:#071321ed;border:1px solid #43dfca66;border-radius:5px;padding:4px 6px;font-size:8px;font-weight:bold}
+.air-cursor.pinching{border-color:#ffb35c;box-shadow:0 0 0 7px #ffb35c33,0 0 20px #ffb35caa}
+.air-cursor.dragging{border-color:#4d9dff;box-shadow:0 0 0 7px #4d9dff33,0 0 20px #4d9dffaa}
+.air-hover{outline:2px solid #43dfca!important;outline-offset:3px!important;filter:brightness(1.25)}
+.hud{position:absolute;z-index:6;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;pointer-events:none}
+.hud-chip{padding:7px 10px;color:white;background:#071321dd;border:1px solid #ffffff33;border-radius:7px;font-size:9px;font-weight:bold}
+.stage.whiteboard .hud{display:none}
+.placeholder{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;color:#a6b8c9;text-align:center;font-size:12px;pointer-events:none}
+.placeholder-icon{font-size:42px}
+.stage.running .placeholder,.stage.whiteboard .placeholder{display:none}
+.tracking-bar{padding:10px 2px}
+.tracking-stat{padding:8px 11px;background:#112137;border:1px solid var(--border);border-radius:8px;color:#aabed1;font-size:10px}
+.tracking-stat strong{color:white;margin-left:5px}
+.instruction{padding:11px 13px;border-radius:9px;border:1px solid #43dfca33;background:#43dfca0e;color:#a6bbce;font-size:11px;line-height:1.75}
+.instruction strong{color:var(--teal)}
+.bottom-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;margin-top:13px}
+.card{min-width:0;padding:15px}
+.card-title{font-size:13px;font-weight:800}
+.card-subtitle{color:var(--muted);font-size:10px;line-height:1.6;margin:6px 0 12px}
+.textbox{width:100%;min-height:115px;padding:12px;resize:vertical;border:1px solid #354d67;border-radius:8px;background:#091625;color:white;font-size:13px;line-height:1.7}
+.textbox:focus{outline:1px solid var(--teal)}
+.ocr-status{min-height:17px;margin-top:9px;color:#92a9bd;font-size:10px}
+.history-list{display:flex;flex-direction:column;gap:7px;max-height:180px;overflow:auto}
+.history-item{padding:10px;border:1px solid #2b425b;border-radius:8px;background:#0c1929;color:#dbe8f4;font-size:11px;overflow-wrap:anywhere}
+.history-time{display:block;color:#8498ab;margin-top:5px;font-size:9px}
+.empty{padding:15px 0;color:#8299ae;font-size:11px}
+.footer{text-align:center;padding:16px 5px;color:#8297ab;font-size:9px;line-height:1.7}
+@media(max-width:850px){.bottom-grid{grid-template-columns:1fr}.stage{aspect-ratio:4/3;min-height:260px}.air-dock{width:112px}}
+@media(max-width:480px){body{padding:5px}.header{padding:10px}.brand{font-size:17px}.toolbar{padding:8px}.stage{min-height:230px}.air-dock{left:5px;width:100px;padding:6px;gap:4px}.air-dock .btn{padding:7px 3px;font-size:9px}}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header class="header">
+ <div>
+  <div class="brand">✍ SignBridge <span>Air Writing V4.2</span></div>
+  <div class="subtitle">SMART HAND TRACKING · AIR TOUCH CONTROL · ENGLISH OCR</div>
+ </div>
+ <div class="header-right">
+  <div class="status">
+   <span class="status-dot" id="statusDot"></span>
+   <span id="statusText">CAMERA OFFLINE</span>
+  </div>
+ </div>
+</header>
+
+<div class="toolbar">
+ <button class="btn primary" id="startCamera" type="button">▶ Start Camera</button>
+ <button class="btn danger" id="stopCamera" type="button" disabled>■ Stop</button>
+ <span class="camera-note">Start camera with a normal click. Then use hand gestures.</span>
+</div>
+
+<section class="stage" id="stage">
+ <video id="video" autoplay muted playsinline></video>
+ <canvas id="inkCanvas"></canvas>
+ <canvas id="skeletonCanvas"></canvas>
+ <canvas id="cursorCanvas"></canvas>
+
+ <div class="air-dock" id="airDock">
+  <div class="dock-title">SIGNBRIDGE AIR TOOLS</div>
+
+  <button class="btn primary" id="modeToggle" type="button">🖱 Switch to Air Control</button>
+
+  <div class="dock-section">PEN COLOUR</div>
+  <button class="btn dock-color selected air-target" data-color="#43dfca" type="button">🟢 Green</button>
+  <button class="btn dock-color air-target" data-color="#ffffff" type="button">⚪ White</button>
+  <button class="btn dock-color air-target" data-color="#ff526d" type="button">🔴 Red</button>
+  <button class="btn dock-color air-target" data-color="#ffd43b" type="button">🟡 Yellow</button>
+  <button class="btn dock-color air-target" data-color="#4d9dff" type="button">🔵 Blue</button>
+  <button class="btn dock-color air-target" data-color="#a855f7" type="button">🟣 Purple</button>
+
+  <div class="dock-separator"></div>
+  <label class="dock-section" for="dockBrushSize">BRUSH SIZE</label>
+  <input class="dock-slider air-target" id="dockBrushSize" type="range" min="2" max="20" value="5" step="1">
+  <div class="dock-brush-value" id="dockBrushValue">5 px</div>
+
+  <div class="dock-separator"></div>
+  <button class="btn air-target" id="dockEraser" type="button">Eraser</button>
+  <button class="btn air-target" id="dockUndo" type="button">↶ Undo</button>
+  <button class="btn air-target" id="dockRedo" type="button">↷ Redo</button>
+  <button class="btn danger air-target" id="dockClear" type="button">Clear</button>
+  <button class="btn air-target" id="dockPause" type="button">Pause</button>
+  <div class="dock-separator"></div>
+  <button class="btn air-target" id="dockWhiteboard" type="button">Whiteboard Mode</button>
+  <button class="btn air-target" id="dockSavePNG" type="button">↓ Save PNG</button>
+  <button class="btn air-target" id="dockFullCanvas" type="button">⛶ Expand Canvas</button>
+  <div class="dock-separator"></div>
+  <div class="dock-section">TRACKING</div>
+  <label class="dock-check"><input type="checkbox" id="showSkeleton" checked> Show joints</label>
+  <label class="dock-check"><input type="checkbox" id="showJointIDs"> Joint IDs</label>
+  <label class="dock-check"><input type="checkbox" id="bothHands"> Both hands write</label>
+ </div>
+
+ <button class="full-canvas-exit" id="exitFullCanvas" type="button">✕ Exit Full Canvas</button>
+
+ <div class="hud">
+  <div class="hud-chip">21-POINT HAND TRACKING</div>
+  <div class="hud-chip" id="hudHandCount">0 HANDS</div>
+  <div class="hud-chip" id="drawingStatus">WRITING MODE</div>
+ </div>
+
+ <div class="placeholder">
+  <div class="placeholder-icon">🤟</div>
+  <strong>SignBridge AI Air Writing V4.2</strong>
+  <span>Start camera and extend your index finger to write.</span>
+ </div>
+</section>
+
+<div class="tracking-bar">
+ <div class="tracking-stat">Hands: <strong id="handsCount">0 / 2</strong></div>
+ <div class="tracking-stat">Joints: <strong id="jointsCount">0 / 42</strong></div>
+ <div class="tracking-stat">Mode: <strong id="modeStatus">WRITING</strong></div>
+ <div class="tracking-stat">Hand 1: <strong id="handOneStatus">Not detected</strong></div>
+ <div class="tracking-stat">Hand 2: <strong id="handTwoStatus">Not detected</strong></div>
+</div>
+
+<div class="instruction">
+ <strong>WRITING MODE:</strong> Extend your index finger and curl at least two other fingers. Move your fingertip to write; relax your index finger to lift the pen.
+ <br><strong>AIR CONTROL MODE:</strong> Select it from the left panel. Point at a tool and pinch thumb + index to click. Pinch-hold the brush slider and move sideways to change size.
+</div>
+
+<div class="bottom-grid">
+ <section class="card">
+  <div class="card-title">English Handwriting Recognition</div>
+  <div class="card-subtitle">Convert air writing into editable English text. Large, separated block letters work best.</div>
+  <textarea id="recognizedText" class="textbox" placeholder="Recognized text will appear here..."></textarea>
+  <div class="ocr-status" id="ocrStatus">OCR loads when recognition starts.</div>
+  <div class="action-row">
+   <button class="btn primary" type="button" id="recognize">✦ Recognize English</button>
+   <button class="btn" type="button" id="copyText">Copy Text</button>
+   <button class="btn" type="button" id="downloadText">Download TXT</button>
+   <button class="btn" type="button" id="spaceText">+ Space</button>
+   <button class="btn" type="button" id="newLine">New Line</button>
+   <button class="btn" type="button" id="backspace">Backspace</button>
+  </div>
+ </section>
+
+ <section class="card">
+  <div class="card-title">Session History</div>
+  <div class="card-subtitle">Recent recognition results.</div>
+  <div class="history-list" id="historyList">
+   <div class="empty">No recognition yet.</div>
+  </div>
+  <div class="action-row">
+   <button class="btn danger" type="button" id="clearHistory">Clear History</button>
+  </div>
+ </section>
+</div>
+
+<footer class="footer">
+ SignBridge AI · Air Writing Studio V4.2 · MediaPipe Hands · Canvas · Tesseract OCR
+ <br>Separate writing and air-control modes · Maximum two detected hands
+ <br>Experimental OCR: review the recognized text.
+</footer>
+
+</div>
+
+<script>
+"use strict";
+
+const $=id=>document.getElementById(id);
+const video=$("video");
+const stage=$("stage");
+const inkCanvas=$("inkCanvas");
+const skeletonCanvas=$("skeletonCanvas");
+const cursorCanvas=$("cursorCanvas");
+const ctx=inkCanvas.getContext("2d");
+const skeletonCtx=skeletonCanvas.getContext("2d");
+const cursorCtx=cursorCanvas.getContext("2d");
+
+let stream=null,hands=null,running=false,busy=false,frameId=null;
+let paused=false,whiteboardMode=false,eraserMode=false;
+let airControlEnabled=false,fullCanvasEnabled=false;
+let penColor="#43dfca",brushSize=5,primaryHand=null;
+let strokes=[],redoStack=[],history=[];
+let airCursorPoint=null,airPinching=false,airPinchStartedAt=0;
+let airPinchTarget=null,airDragTarget=null,airLastHovered=null;
+let airLastActionAt=0,clearArmedUntil=0;
+
+const airCursor=document.createElement("div");
+airCursor.className="air-cursor";
+airCursor.id="airCursor";
+document.body.appendChild(airCursor);
+
+const handStates=new Map();
+const HAND_BONES=[
+ [0,1],[1,2],[2,3],[3,4],
+ [0,5],[5,6],[6,7],[7,8],
+ [0,9],[9,10],[10,11],[11,12],
+ [0,13],[13,14],[14,15],[15,16],
+ [0,17],[17,18],[18,19],[19,20],
+ [5,9],[9,13],[13,17]
+];
+const HAND_COLORS={Left:"#43dfca",Right:"#ffb35c",Hand1:"#43dfca",Hand2:"#ffb35c"};
+
+function setStatus(message,active=false){
+ $("statusText").textContent=message;
+ $("statusDot").classList.toggle("active",active);
+}
+function setDrawingStatus(message){
+ $("drawingStatus").textContent=message;
+}
+function resetMetrics(){
+ $("handsCount").textContent="0 / 2";
+ $("jointsCount").textContent="0 / 42";
+ $("hudHandCount").textContent="0 HANDS";
+ $("handOneStatus").textContent="Not detected";
+ $("handTwoStatus").textContent="Not detected";
+}
+function getHandState(key){
+ if(!handStates.has(key)){
+  handStates.set(key,{onFrames:0,offFrames:0,writing:false,filtered:null,activeStroke:null});
+ }
+ return handStates.get(key);
+}
+
+// CANVAS AND STROKES
+function setupCanvas(width=1280,height=720){
+ width=Math.max(320,Math.round(width));
+ height=Math.max(240,Math.round(height));
+ if(inkCanvas.width===width&&inkCanvas.height===height)return;
+ inkCanvas.width=width;
+ inkCanvas.height=height;
+ skeletonCanvas.width=width;
+ skeletonCanvas.height=height;
+ cursorCanvas.width=width;
+ cursorCanvas.height=height;
+ stage.style.aspectRatio=`${width}/${height}`;
+ ctx.lineCap="round";ctx.lineJoin="round";
+ skeletonCtx.lineCap="round";skeletonCtx.lineJoin="round";
+ redrawAll();
+}
+function redrawAll(){
+ ctx.clearRect(0,0,inkCanvas.width,inkCanvas.height);
+ for(const stroke of strokes){
+  if(!stroke.points.length)continue;
+  ctx.save();
+  ctx.globalCompositeOperation=stroke.erase?"destination-out":"source-over";
+  ctx.strokeStyle=stroke.color;
+  ctx.fillStyle=stroke.color;
+  ctx.lineWidth=stroke.width;
+  ctx.lineCap="round";ctx.lineJoin="round";
+  const points=stroke.points;
+  if(points.length===1){
+   ctx.beginPath();
+   ctx.arc(points[0].x,points[0].y,stroke.width/2,0,Math.PI*2);
+   ctx.fill();
+  }else{
+   ctx.beginPath();
+   ctx.moveTo(points[0].x,points[0].y);
+   for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x,points[i].y);
+   ctx.stroke();
+  }
+  ctx.restore();
+ }
+}
+function resetDrawingStates(){
+ handStates.forEach(state=>{
+  state.activeStroke=null;state.writing=false;
+  state.onFrames=0;state.offFrames=0;state.filtered=null;
+ });
+}
+function undo(){
+ if(!strokes.length)return;
+ resetDrawingStates();
+ redoStack.push(strokes.pop());
+ redrawAll();
+}
+function redo(){
+ if(!redoStack.length)return;
+ resetDrawingStates();
+ strokes.push(redoStack.pop());
+ redrawAll();
+}
+function clearCanvas(){
+ resetDrawingStates();
+ if(strokes.length)redoStack=[];
+ strokes=[];
+ redrawAll();
+}
+
+// TOOL SETTINGS
+function setPenColor(color){
+ penColor=color;
+ eraserMode=false;
+ $("dockEraser").classList.remove("active");
+ document.querySelectorAll(".dock-color").forEach(button=>{
+  button.classList.toggle("selected",button.dataset.color===color);
+ });
+}
+function setBrushSize(value){
+ brushSize=Math.max(2,Math.min(20,Number(value)||5));
+ $("dockBrushSize").value=String(brushSize);
+ $("dockBrushValue").textContent=brushSize+" px";
+}
+function toggleEraser(){
+ eraserMode=!eraserMode;
+ $("dockEraser").classList.toggle("active",eraserMode);
+}
+document.querySelectorAll(".dock-color").forEach(button=>{
+ button.addEventListener("click",()=>setPenColor(button.dataset.color));
+});
+$("dockBrushSize").addEventListener("input",event=>setBrushSize(event.target.value));
+$("dockEraser").addEventListener("click",toggleEraser);
+$("dockUndo").addEventListener("click",undo);
+$("dockRedo").addEventListener("click",redo);
+$("dockClear").addEventListener("click",()=>{
+ if(clearArmedUntil>Date.now()){
+  clearCanvas();
+  clearArmedUntil=0;
+  setDrawingStatus("CANVAS CLEARED");
+ }else{
+  clearArmedUntil=Date.now()+5000;
+  setDrawingStatus("SELECT CLEAR AGAIN TO CONFIRM");
+ }
+});
+$("dockPause").addEventListener("click",()=>{
+ paused=!paused;
+ $("dockPause").textContent=paused?"Resume":"Pause";
+ resetDrawingStates();
+ setDrawingStatus(paused?"DRAWING PAUSED":"WRITING READY");
+});
+$("dockWhiteboard").addEventListener("click",()=>{
+ whiteboardMode=!whiteboardMode;
+ stage.classList.toggle("whiteboard",whiteboardMode);
+ $("dockWhiteboard").textContent=whiteboardMode?"Camera View":"Whiteboard Mode";
+});
+
+// MODE SWITCH
+function setMode(controlMode){
+ airControlEnabled=Boolean(controlMode);
+ $("modeToggle").textContent=airControlEnabled?"✍ Switch to Writing":"🖱 Switch to Air Control";
+ $("modeToggle").classList.toggle("active",airControlEnabled);
+ $("modeStatus").textContent=airControlEnabled?"AIR CONTROL":"WRITING";
+ resetDrawingStates();
+ hideAirCursor();
+ setDrawingStatus(airControlEnabled?"AIR CONTROL · POINT AND PINCH":"WRITING MODE · SHOW INDEX FINGER");
+}
+
+
+// HAND HELPERS
+function getHandLabel(results,index,used){
+ const raw=results.multiHandedness?.[index];
+ const item=raw?.classification?.[0]||raw||{};
+ const label=item.label;
+ if((label==="Left"||label==="Right")&&!used.has(label)){
+  used.add(label);return label;
+ }
+ const fallback="Hand"+(index+1);
+ used.add(fallback);return fallback;
+}
+function distance3D(a,b){
+ const dx=a.x-b.x,dy=a.y-b.y,dz=(a.z||0)-(b.z||0);
+ return Math.sqrt(dx*dx+dy*dy+dz*dz);
+}
+function fingerStraightness(lm,mcp,pip,dip,tip){
+ const path=distance3D(lm[mcp],lm[pip])+distance3D(lm[pip],lm[dip])+distance3D(lm[dip],lm[tip]);
+ if(path<0.0001)return 0;
+ return distance3D(lm[mcp],lm[tip])/path;
+}
+function isFingerExtended(lm,mcp,pip,dip,tip){
+ return fingerStraightness(lm,mcp,pip,dip,tip)>0.74;
+}
+function isWritingPose(lm){
+ const indexUp=isFingerExtended(lm,5,6,7,8);
+ const other=[
+  isFingerExtended(lm,9,10,11,12),
+  isFingerExtended(lm,13,14,15,16),
+  isFingerExtended(lm,17,18,19,20)
+ ];
+ const curled=other.filter(value=>!value).length;
+ return indexUp&&curled>=2;
+}
+function isValidLandmarks(lm){
+ return Array.isArray(lm)&&lm.length===21&&lm.every(p=>
+  p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)
+ );
+}
+
+// SMOOTHING
+function smoothPoint(target,state){
+ if(!state.filtered){
+  state.filtered={x:target.x,y:target.y};
+  return state.filtered;
+ }
+ const dx=target.x-state.filtered.x;
+ const dy=target.y-state.filtered.y;
+ const speed=Math.sqrt(dx*dx+dy*dy);
+ const alpha=Math.max(0.22,Math.min(0.72,0.22+speed/38));
+ state.filtered={
+  x:state.filtered.x+dx*alpha,
+  y:state.filtered.y+dy*alpha
+ };
+ return state.filtered;
+}
+
+// DRAWING
+function startStroke(state,point){
+ const scale=inkCanvas.width/1280;
+ const stroke={
+  color:penColor,
+  width:(eraserMode?brushSize*3:brushSize)*scale,
+  erase:eraserMode,
+  points:[{x:point.x,y:point.y}]
+ };
+ strokes.push(stroke);
+ redoStack=[];
+ state.activeStroke=stroke;
+ state.filtered={x:point.x,y:point.y};
+ redrawAll();
+}
+function addPointToStroke(state,point){
+ const stroke=state.activeStroke;
+ if(!stroke)return;
+ const points=stroke.points;
+ const previous=points[points.length-1];
+ if(previous){
+  const distance=Math.hypot(point.x-previous.x,point.y-previous.y);
+  if(distance<1.1)return;
+  const steps=Math.min(8,Math.max(1,Math.ceil(distance/7)));
+  for(let i=1;i<=steps;i++){
+   const ratio=i/steps;
+   points.push({
+    x:previous.x+(point.x-previous.x)*ratio,
+    y:previous.y+(point.y-previous.y)*ratio
+   });
+  }
+ }else points.push(point);
+ redrawAll();
+}
+function processWritingHand(lm,key){
+ const state=getHandState(key);
+ if(paused){
+  state.writing=false;state.activeStroke=null;
+  state.onFrames=0;return "Paused";
+ }
+ const pose=isWritingPose(lm);
+
+ if(pose){
+  state.onFrames++;
+  state.offFrames=0;
+  if(!state.writing&&state.onFrames>=2){
+   state.writing=true;
+   state.activeStroke=null;
+   state.filtered=null;
+  }
+ }else{
+  state.offFrames++;
+  state.onFrames=0;
+  if(state.writing&&state.offFrames>=2){
+   state.writing=false;
+   state.activeStroke=null;
+   state.filtered=null;
+  }
+ }
+ if(!state.writing)return pose?"Gesture stabilizing":"Tracking";
+
+ const target={x:lm[8].x*inkCanvas.width,y:lm[8].y*inkCanvas.height};
+ const point=smoothPoint(target,state);
+ if(!state.activeStroke)startStroke(state,point);
+ else addPointToStroke(state,point);
+ return "Writing";
+}
+
+// SKELETON
+function getHandColor(key){
+ return HAND_COLORS[key]||"#43dfca";
+}
+function drawSkeleton(lm,key){
+ if(!$("showSkeleton").checked)return;
+ const width=skeletonCanvas.width;
+ const height=skeletonCanvas.height;
+ const scale=width/1280;
+ const color=getHandColor(key);
+ const points=lm.map(p=>({x:p.x*width,y:p.y*height}));
+
+ skeletonCtx.save();
+ skeletonCtx.strokeStyle=color;
+ skeletonCtx.lineWidth=Math.max(1.5,2.2*scale);
+
+ for(const [a,b] of HAND_BONES){
+  skeletonCtx.beginPath();
+  skeletonCtx.moveTo(points[a].x,points[a].y);
+  skeletonCtx.lineTo(points[b].x,points[b].y);
+  skeletonCtx.stroke();
+ }
+ points.forEach((point,index)=>{
+  const tip=[4,8,12,16,20].includes(index);
+  const radius=(tip?4.6:3.1)*scale;
+  skeletonCtx.beginPath();
+  skeletonCtx.arc(point.x,point.y,radius,0,Math.PI*2);
+  skeletonCtx.fillStyle=tip?"#fff":color;
+  skeletonCtx.fill();
+  if($("showJointIDs").checked){
+   skeletonCtx.font=`${Math.max(9,10*scale)}px Arial`;
+   skeletonCtx.strokeStyle="#07111e";
+   skeletonCtx.lineWidth=2*scale;
+   skeletonCtx.fillStyle="#fff";
+   skeletonCtx.strokeText(String(index),point.x+7*scale,point.y-7*scale);
+   skeletonCtx.fillText(String(index),point.x+7*scale,point.y-7*scale);
+  }
+ });
+ skeletonCtx.restore();
+}
+function drawCursor(lm,key){
+ const x=lm[8].x*cursorCanvas.width;
+ const y=lm[8].y*cursorCanvas.height;
+ const color=getHandColor(key);
+ cursorCtx.beginPath();
+ cursorCtx.arc(x,y,7,0,Math.PI*2);
+ cursorCtx.fillStyle=color;
+ cursorCtx.fill();
+ cursorCtx.beginPath();
+ cursorCtx.arc(x,y,13,0,Math.PI*2);
+ cursorCtx.strokeStyle=color;
+ cursorCtx.lineWidth=2;
+ cursorCtx.stroke();
+}
+
+// AIR CURSOR
+function getAirActionTarget(x,y){
+ const node=document.elementFromPoint(x,y);
+ if(!node)return null;
+ const target=node.closest("button:not(#startCamera), input[type='range'], input[type='checkbox']");
+ return target&&!target.disabled?target:null;
+}
+function updateAirHover(target){
+ if(airLastHovered&&airLastHovered!==target)airLastHovered.classList.remove("air-hover");
+ if(target&&target!==airLastHovered)target.classList.add("air-hover");
+ airLastHovered=target;
+}
+function resetAirPinch(){
+ airPinching=false;airPinchStartedAt=0;airPinchTarget=null;airDragTarget=null;
+ airCursor.classList.remove("pinching","dragging");
+}
+function hideAirCursor(){
+ airCursor.style.display="none";
+ updateAirHover(null);
+ airCursorPoint=null;
+ resetAirPinch();
+}
+function setAirRangeValue(range,x){
+ const rect=range.getBoundingClientRect();
+ if(!rect.width)return;
+ const min=Number(range.min||0),max=Number(range.max||100),step=Number(range.step||1);
+ const ratio=Math.max(0,Math.min(1,(x-rect.left)/rect.width));
+ let value=min+ratio*(max-min);
+ if(step>0)value=min+Math.round((value-min)/step)*step;
+ value=Math.max(min,Math.min(max,value));
+ const next=String(Number(value.toFixed(2)));
+ if(range.value!==next){
+  range.value=next;
+  range.dispatchEvent(new Event("input",{bubbles:true}));
+ }
+}
+function updateAirControl(lm){
+ const rect=stage.getBoundingClientRect();
+ const rawX=rect.left+(1-lm[8].x)*rect.width;
+ const rawY=rect.top+lm[8].y*rect.height;
+
+ if(!airCursorPoint)airCursorPoint={x:rawX,y:rawY};
+ else{
+  airCursorPoint.x+=(rawX-airCursorPoint.x)*0.42;
+  airCursorPoint.y+=(rawY-airCursorPoint.y)*0.42;
+ }
+
+ const x=Math.max(rect.left,Math.min(rect.right,airCursorPoint.x));
+ const y=Math.max(rect.top,Math.min(rect.bottom,airCursorPoint.y));
+
+ airCursor.style.display="block";
+ airCursor.style.left=x+"px";
+ airCursor.style.top=y+"px";
+
+ const target=getAirActionTarget(x,y);
+ updateAirHover(target);
+
+ const pinchDistance=Math.hypot(lm[4].x-lm[8].x,lm[4].y-lm[8].y);
+ const palmWidth=Math.hypot(lm[5].x-lm[17].x,lm[5].y-lm[17].y);
+ const ratio=pinchDistance/Math.max(palmWidth,0.001);
+
+ const started=!airPinching&&ratio<0.40;
+ const released=airPinching&&ratio>0.62;
+
+ if(started){
+  airPinching=true;
+  airPinchStartedAt=performance.now();
+  airPinchTarget=target;
+  airDragTarget=target&&target.matches('input[type="range"]')?target:null;
+  airCursor.classList.add("pinching");
+
+  if(airDragTarget){
+   airCursor.classList.add("dragging");
+   setDrawingStatus("BRUSH SLIDER GRABBED");
+  }else if(target){
+   setDrawingStatus("BUTTON SELECTED · RELEASE PINCH");
+  }else setDrawingStatus("MOVE CURSOR ONTO A BUTTON");
+ }
+
+ if(airPinching&&airDragTarget){
+  setAirRangeValue(airDragTarget,x);
+ }
+
+ if(released){
+  const duration=performance.now()-airPinchStartedAt;
+
+  if(airDragTarget){
+   airDragTarget.dispatchEvent(new Event("change",{bubbles:true}));
+   setDrawingStatus("BRUSH SIZE UPDATED");
+  }else if(airPinchTarget&&airPinchTarget.isConnected&&duration>=120&&performance.now()-airLastActionAt>450){
+   airPinchTarget.click();
+   airLastActionAt=performance.now();
+   setDrawingStatus("AIR CLICK: "+(airPinchTarget.textContent.trim()||airPinchTarget.id));
+  }
+  resetAirPinch();
+ }
+ if(airPinching)airCursor.classList.add("pinching");
+}
+
+// MODES
+function setMode(controlMode){
+ airControlEnabled=Boolean(controlMode);
+ $("modeToggle").textContent=airControlEnabled?"✍ Switch to Writing":"🖱 Switch to Air Control";
+ $("modeToggle").classList.toggle("active",airControlEnabled);
+ $("modeStatus").textContent=airControlEnabled?"AIR CONTROL":"WRITING";
+ resetDrawingStates();
+ hideAirCursor();
+ setDrawingStatus(airControlEnabled?"AIR CONTROL · POINT AND PINCH":"WRITING MODE · SHOW INDEX FINGER");
+}
+$("modeToggle").addEventListener("click",()=>setMode(!airControlEnabled));
+
+// FULL CANVAS
+function setFullCanvas(enabled){
+ fullCanvasEnabled=enabled;
+ stage.classList.toggle("full-canvas",enabled);
+ $("dockFullCanvas").textContent=enabled?"Restore Canvas":"⛶ Expand Canvas";
+ document.body.style.overflow=enabled?"hidden":"";
+ airCursorPoint=null;
+}
+$("dockFullCanvas").addEventListener("click",()=>setFullCanvas(!fullCanvasEnabled));
+$("exitFullCanvas").addEventListener("click",()=>setFullCanvas(false));
+document.addEventListener("keydown",event=>{
+ if(event.key==="Escape"&&fullCanvasEnabled)setFullCanvas(false);
+});
+
+// DOCK BUTTONS
+$("dockPause").addEventListener("click",()=>{
+ paused=!paused;
+ $("dockPause").textContent=paused?"Resume":"Pause";
+ resetDrawingStates();
+ setDrawingStatus(paused?"DRAWING PAUSED":"WRITING READY");
+});
+$("dockSavePNG").addEventListener("click",savePNG);
+
+// MEDIAPIPE RESULTS
+function onHandResults(results){
+ if(!video.videoWidth||!video.videoHeight)return;
+
+ const detected=[],used=new Set(),raw=results.multiHandLandmarks||[];
+ raw.forEach((lm,index)=>{
+  if(!isValidLandmarks(lm)||detected.length>=2)return;
+  detected.push({landmarks:lm,key:getHandLabel(results,index,used)});
+ });
+
+ skeletonCtx.clearRect(0,0,skeletonCanvas.width,skeletonCanvas.height);
+ cursorCtx.clearRect(0,0,cursorCanvas.width,cursorCanvas.height);
+
+ const activeKeys=new Set(detected.map(item=>item.key));
+ handStates.forEach((state,key)=>{
+  if(!activeKeys.has(key)){
+   state.writing=false;state.activeStroke=null;state.filtered=null;
+   state.onFrames=0;state.offFrames=0;
+  }
+ });
+
+ if(primaryHand&&!activeKeys.has(primaryHand))primaryHand=null;
+ if(!primaryHand&&detected.length)primaryHand=detected[0].key;
+
+ if(airControlEnabled){
+  const controller=detected.find(item=>item.key===primaryHand);
+  if(controller)updateAirControl(controller.landmarks);
+  else hideAirCursor();
+ }else hideAirCursor();
+
+ const both=$("bothHands").checked;
+ const count=detected.length;
+ $("handsCount").textContent=`${count} / 2`;
+ $("jointsCount").textContent=`${count*21} / 42`;
+ $("hudHandCount").textContent=`${count} HAND${count===1?"":"S"}`;
+
+ const statuses=[$("handOneStatus"),$("handTwoStatus")];
+ let writingCount=0;
+
+ detected.forEach((item,index)=>{
+  drawSkeleton(item.landmarks,item.key);
+  drawCursor(item.landmarks,item.key);
+
+  const allowed=both||item.key===primaryHand;
+  let stateText;
+
+  if(airControlEnabled){
+   const state=getHandState(item.key);
+   state.writing=false;state.activeStroke=null;state.filtered=null;
+   state.onFrames=0;state.offFrames=0;
+   stateText=item.key===primaryHand?"Air cursor":"Tracking only";
+  }else if(allowed){
+   stateText=processWritingHand(item.landmarks,item.key);
+  }else{
+   const state=getHandState(item.key);
+   state.writing=false;state.activeStroke=null;state.filtered=null;
+   stateText="Tracking only";
+  }
+
+  statuses[index].textContent=`${item.key} · ${stateText}`;
+  if(stateText==="Writing")writingCount++;
+ });
+
+ for(let i=count;i<2;i++)statuses[i].textContent="Not detected";
+
+ if(paused)setDrawingStatus("DRAWING PAUSED");
+ else if(airControlEnabled)setDrawingStatus("AIR CONTROL · POINT AND PINCH");
+ else if(writingCount)setDrawingStatus("WRITING · MOVE INDEX FINGER");
+ else if(count)setDrawingStatus("HAND DETECTED · EXTEND INDEX, CURL TWO FINGERS");
+ else setDrawingStatus("SHOW YOUR HAND");
+}
+
+// CAMERA
+async function startCamera(){
+ if(running)return;
+ const button=$("startCamera");
+ button.disabled=true;
+ setStatus("CHECKING CAMERA");
+
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("Camera unavailable. Use localhost or HTTPS.");
+  if(typeof Hands==="undefined")throw new Error("MediaPipe did not load. Check internet connection.");
+
+  stream=await navigator.mediaDevices.getUserMedia({
+   audio:false,
+   video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}}
+  });
+
+  video.srcObject=stream;
+  await video.play();
+
+  setupCanvas(video.videoWidth||1280,video.videoHeight||720);
+
+  hands=new Hands({
+   locateFile:file=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+  });
+  hands.setOptions({
+   maxNumHands:2,
+   modelComplexity:1,
+   minDetectionConfidence:0.55,
+   minTrackingConfidence:0.55
+  });
+  hands.onResults(onHandResults);
+
+  running=true;
+  stage.classList.add("running");
+  $("stopCamera").disabled=false;
+  setStatus("MULTI-HAND TRACKING ACTIVE",true);
+  setDrawingStatus("WRITING MODE · SHOW INDEX FINGER");
+  frameId=requestAnimationFrame(processFrames);
+
+ }catch(error){
+  console.error("Camera start error:",error);
+  await stopCamera(false);
+  alert("Camera error: "+(error.message||String(error)));
+ }finally{
+  if(!running)button.disabled=false;
+ }
+}
+async function processFrames(){
+ if(!running)return;
+ if(hands&&video.readyState>=2&&!busy){
+  busy=true;
+  try{await hands.send({image:video});}
+  catch(error){console.error("MediaPipe error:",error);setStatus("TRACKING ERROR");}
+  finally{busy=false;}
+ }
+ if(running)frameId=requestAnimationFrame(processFrames);
+}
+async function stopCamera(update=true){
+ running=false;
+ if(frameId!==null){cancelAnimationFrame(frameId);frameId=null;}
+ if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
+ video.srcObject=null;
+
+ if(hands){
+  const oldHands=hands;hands=null;
+  try{await oldHands.close();}
+  catch(error){console.warn("Hands cleanup:",error);}
+ }
+
+ busy=false;primaryHand=null;resetDrawingStates();hideAirCursor();
+ skeletonCtx.clearRect(0,0,skeletonCanvas.width,skeletonCanvas.height);
+ cursorCtx.clearRect(0,0,cursorCanvas.width,cursorCanvas.height);
+ resetMetrics();
+ stage.classList.remove("running");
+ $("startCamera").disabled=false;
+ $("stopCamera").disabled=true;
+ if(update){setStatus("CAMERA OFFLINE");setDrawingStatus("SHOW YOUR HAND");}
+}
+$("startCamera").addEventListener("click",startCamera);
+$("stopCamera").addEventListener("click",()=>stopCamera(true));
+$("showSkeleton").addEventListener("change",()=>{
+ if(!$("showSkeleton").checked)skeletonCtx.clearRect(0,0,skeletonCanvas.width,skeletonCanvas.height);
+});
+
+// PNG
+function savePNG(){
+ const output=document.createElement("canvas");
+ output.width=inkCanvas.width;output.height=inkCanvas.height;
+ const out=output.getContext("2d");
+ out.save();out.translate(output.width,0);out.scale(-1,1);
+ if(!whiteboardMode&&video.readyState>=2)out.drawImage(video,0,0,output.width,output.height);
+ else{out.fillStyle="#ffffff";out.fillRect(0,0,output.width,output.height);}
+ out.drawImage(inkCanvas,0,0);out.restore();
+
+ output.toBlob(blob=>{
+  if(!blob){alert("Could not create PNG.");return;}
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement("a");
+  link.href=url;link.download="signbridge_airwriting_v42.png";link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+ },"image/png");
+}
+
+// OCR
+function hasInk(){
+ const image=ctx.getImageData(0,0,inkCanvas.width,inkCanvas.height);
+ for(let i=3;i<image.data.length;i+=4)if(image.data[i]>10)return true;
+ return false;
+}
+function createOCRImage(){
+ const scale=2;
+ const output=document.createElement("canvas");
+ output.width=inkCanvas.width*scale;
+ output.height=inkCanvas.height*scale;
+ const out=output.getContext("2d");
+ out.fillStyle="#fff";out.fillRect(0,0,output.width,output.height);
+ out.save();out.translate(output.width,0);out.scale(-1,1);out.scale(scale,scale);
+ out.drawImage(inkCanvas,0,0);out.restore();
+
+ const image=out.getImageData(0,0,output.width,output.height);
+ for(let i=0;i<image.data.length;i+=4){
+  const brightness=(image.data[i]+image.data[i+1]+image.data[i+2])/3;
+  const white=image.data[i+3]<15||brightness>235;
+  image.data[i]=white?255:15;
+  image.data[i+1]=white?255:15;
+  image.data[i+2]=white?255:15;
+  image.data[i+3]=255;
+ }
+ out.putImageData(image,0,0);
+ return output;
+}
+async function recognizeEnglish(){
+ const status=$("ocrStatus"),button=$("recognize");
+ if(!hasInk()){status.textContent="Write something before recognition.";return;}
+ if(typeof Tesseract==="undefined"){status.textContent="OCR unavailable. Check internet.";return;}
+
+ button.disabled=true;button.textContent="Processing...";
+ let worker=null;
+ try{
+  worker=await Tesseract.createWorker("eng",1,{
+   logger:message=>{
+    if(message.status){
+     const progress=message.progress?Math.round(message.progress*100):0;
+     status.textContent=`${message.status} ${progress}%`;
+    }
+   }
+  });
+  await worker.setParameters({
+   tessedit_pageseg_mode:"6",
+   preserve_interword_spaces:"1",
+   tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?'-"
+  });
+  const result=await worker.recognize(createOCRImage());
+  const text=result.data.text.replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim();
+  if(!text){status.textContent="No readable text. Try larger block letters.";return;}
+  $("recognizedText").value=text;
+  addHistory(text);
+  status.textContent="Recognition complete. Review the result.";
+ }catch(error){
+  console.error("OCR error:",error);
+  status.textContent="OCR error: "+error.message;
+ }finally{
+  if(worker){try{await worker.terminate();}catch(error){console.warn(error);}}
+  button.disabled=false;button.textContent="✦ Recognize English";
+ }
+}
+$("recognize").addEventListener("click",recognizeEnglish);
+
+// TEXT TOOLS
+function insertText(value){
+ const box=$("recognizedText");
+ box.setRangeText(value,box.selectionStart,box.selectionEnd,"end");
+ box.focus();
+}
+$("spaceText").addEventListener("click",()=>insertText(" "));
+$("newLine").addEventListener("click",()=>insertText("\n"));
+$("backspace").addEventListener("click",()=>{
+ const box=$("recognizedText"),start=box.selectionStart,end=box.selectionEnd;
+ if(start!==end)insertText("");
+ else if(start>0){box.setSelectionRange(start-1,start);insertText("");}
+});
+$("copyText").addEventListener("click",async()=>{
+ const text=$("recognizedText").value;
+ if(!text.trim()){$("ocrStatus").textContent="No text to copy.";return;}
+ try{
+  if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(text);
+  else{
+   $("recognizedText").focus();$("recognizedText").select();
+   if(!document.execCommand("copy"))throw new Error("Copy blocked");
+  }
+  $("ocrStatus").textContent="Text copied.";
+ }catch(error){$("ocrStatus").textContent="Select and copy text manually.";}
+});
+$("downloadText").addEventListener("click",()=>{
+ const text=$("recognizedText").value;
+ if(!text.trim()){$("ocrStatus").textContent="No text to download.";return;}
+ const blob=new Blob([text],{type:"text/plain;charset=utf-8"});
+ const url=URL.createObjectURL(blob);
+ const link=document.createElement("a");
+ link.href=url;link.download="signbridge_airwriting.txt";link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+});
+
+// HISTORY
+function addHistory(text){
+ history.unshift({text,time:new Date().toLocaleTimeString()});
+ if(history.length>10)history.pop();
+ renderHistory();
+}
+function renderHistory(){
+ const container=$("historyList");
+ container.replaceChildren();
+ if(!history.length){
+  const empty=document.createElement("div");
+  empty.className="empty";empty.textContent="No recognition yet.";
+  container.appendChild(empty);return;
+ }
+ history.forEach(item=>{
+  const row=document.createElement("div");
+  row.className="history-item";
+  const content=document.createElement("div");
+  content.textContent=item.text;
+  const time=document.createElement("span");
+  time.className="history-time";
+  time.textContent=item.time;
+  row.append(content,time);
+  container.appendChild(row);
+ });
+}
+$("clearHistory").addEventListener("click",()=>{history=[];renderHistory();});
+
+// CLEANUP
+window.addEventListener("pagehide",()=>{
+ running=false;
+ if(frameId!==null)cancelAnimationFrame(frameId);
+ if(stream)stream.getTracks().forEach(track=>track.stop());
+ if(hands){
+  try{
+   const closing=hands.close();
+   if(closing?.catch)closing.catch(()=>{});
+  }catch(error){}
+ }
+});
+</script>
+</body>
+</html>

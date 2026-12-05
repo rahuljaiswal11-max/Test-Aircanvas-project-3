@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -797,6 +798,7 @@ with st.sidebar:
             "Gesture Recognition",
             "Analytics",
             "Prediction History",
+            "Air Writing Studio",
             "About Project"
         ],
         label_visibility="collapsed"
@@ -1742,5 +1744,58 @@ elif page == "About Project":
     st.write("• Temporal gesture recognition")
     st.write("• Permanent prediction storage")
     st.write("• Further Indian Sign Language research")
+
+    render_footer()
+
+
+# =========================================================
+# 13. ENGLISH AIR WRITING STUDIO
+# =========================================================
+
+elif page == "Air Writing Studio":
+
+    render_page_header(
+        "INTERACTIVE COMPUTER VISION",
+        "English Air Writing Studio",
+        "Write English letters and words in the air using your index finger."
+    )
+
+    air_writing_file = (
+        Path(__file__).resolve().parent / "air_writing.html"
+    )
+
+    if air_writing_file.is_file():
+
+        try:
+            html_content = air_writing_file.read_text(
+                encoding="utf-8"
+            )
+
+            components.html(
+                html_content,
+                height=1650,
+                scrolling=True
+            )
+
+        except OSError as error:
+
+            st.error("Unable to read the Air Writing module.")
+
+            with st.expander("Technical details"):
+                st.exception(error)
+
+    else:
+
+        st.error(
+            "Air Writing module not found. "
+            "Make sure src/air_writing.html exists."
+        )
+
+    st.info(
+        "Air Writing uses your browser camera and browser-based "
+        "hand tracking. Allow camera permission when prompted. "
+        "English handwriting OCR is experimental; review the text "
+        "before copying or downloading."
+    )
 
     render_footer()
